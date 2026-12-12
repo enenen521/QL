@@ -1,5 +1,16 @@
 // Ad configuration flags adapted from devchristian1337's spot-proto-ev3.js (MIT, see LICENSE).
-// Disable only existing flags for visible ads. Keep all other protobuf fields byte-for-byte.
+// Filter settings for visible ads. Keep all unrelated protobuf fields byte-for-byte.
+const AD_SCOPES = new Set([
+  "ios-ad-on-app-open",
+  "ios-feature-adonappopen",
+  "marquee",
+  "ios-feature-marquee",
+  "leavebehindadsbase",
+  "ios-feature-leavebehindadsbase",
+]);
+const REMOVE_FIELD = Symbol("remove ad assignment");
+const EMPTY_BYTES = new Uint8Array(0);
+
 const AD_FLAGS = new Set([
   "is_ad_on_app_open_enabled",
   "ad_on_app_open_enabled",
@@ -98,7 +109,7 @@ function patchMessage(body, fieldNumber, patchPayload) {
     const result = patchPayload(body.subarray(field.payloadStart, field.payloadEnd));
     if (result === null) return field.raw;
     changed = true;
-    return wrap(field.no, result);
+    return result === REMOVE_FIELD ? EMPTY_BYTES : wrap(field.no, result);
   });
   return changed ? concat(parts) : null;
 }
@@ -115,6 +126,7 @@ function patchAssignment(body) {
   const keyBody = body.subarray(key.payloadStart, key.payloadEnd);
   const keyFields = parseFields(keyBody);
   const scope = readKeyPart(keyBody, keyFields, 1);
+  if (AD_SCOPES.has(scope)) return REMOVE_FIELD;
   const name = readKeyPart(keyBody, keyFields, 2);
   if (!AD_FLAGS.has(name) && !SCOPED_AD_FLAGS.get(scope)?.has(name)) return null;
 
@@ -160,7 +172,12 @@ function main() {
       result = patchAtPath(bytes, [1]);
     }
   }
-  return $done(result === null ? {} : { bodyBytes: result.buffer });
+  if (result === null) {
+    console.log("Spotify ad configuration: no matching ad settings");
+    return $done({});
+  }
+  console.log("Spotify ad configuration: filtered ad settings");
+  return $done({ bodyBytes: result.buffer });
 }
 
 try {
