@@ -8,6 +8,8 @@ const AD_SCOPES = new Set([
   "leavebehindadsbase",
   "ios-feature-leavebehindadsbase",
   "ios-adsembedded-embeddedctaelements-impl",
+  "ios-adsplatform-elementimpl",
+  "ios-system-adssponsoredcontext",
 ]);
 const REMOVE_FIELD = Symbol("remove ad assignment");
 const EMPTY_BYTES = new Uint8Array(0);
