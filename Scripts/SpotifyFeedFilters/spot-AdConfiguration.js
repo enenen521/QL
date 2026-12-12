@@ -10,6 +10,17 @@ const AD_FLAGS = new Set([
   "enable_leave_behind_ads_card_element",
 ]);
 
+const SCOPED_AD_FLAGS = new Map([
+  ["ios-nowplaying-scroll-impl", new Set([
+    "unified_leavebehind_npv_scroll_music_enabled",
+    "unified_leavebehind_npv_scroll_podcast_enabled",
+  ])],
+  ["ios-feature-embeddedplaylist", new Set(["use_unified_leavebehind_fetch"])],
+  ["ios-feature-adsnowplayingui", new Set(["embedded_npv_video_show_with_canvas"])],
+  ["ios-feature-adssponsoredcontext", new Set(["sponsored_playlist_v2_enabled"])],
+  ["ios-feature-adssponsoredcontextnpbattachment", new Set(["sponsored_npb_slot_fetch_enabled"])],
+]);
+
 const CONFIGURATION_PATHS = [
   [/^\/bootstrap\/v1\/bootstrap\/?(?:[?#]|$)/, [2, 1, 1, 1, 1, 1]],
   [/^\/user-customization-service\/v1\/customize\/?(?:[?#]|$)/, [1, 1, 1]],
@@ -102,10 +113,10 @@ function patchAssignment(body) {
   const key = parseFields(body).find((field) => field.no === 1 && field.wire === 2);
   if (!key) return null;
   const keyBody = body.subarray(key.payloadStart, key.payloadEnd);
-  const name = parseFields(keyBody).find((field) => field.no === 2 && field.wire === 2);
-  if (!name || !AD_FLAGS.has(bytesToAscii(keyBody.subarray(name.payloadStart, name.payloadEnd)))) {
-    return null;
-  }
+  const keyFields = parseFields(keyBody);
+  const scope = readKeyPart(keyBody, keyFields, 1);
+  const name = readKeyPart(keyBody, keyFields, 2);
+  if (!AD_FLAGS.has(name) && !SCOPED_AD_FLAGS.get(scope)?.has(name)) return null;
 
   return patchMessage(body, 3, (booleanBody) => {
     let changed = false;
@@ -118,6 +129,11 @@ function patchAssignment(body) {
     });
     return changed ? concat(parts) : null;
   });
+}
+
+function readKeyPart(body, fields, number) {
+  const field = fields.find((item) => item.no === number && item.wire === 2);
+  return field ? bytesToAscii(body.subarray(field.payloadStart, field.payloadEnd)) : "";
 }
 
 function patchConfiguration(body) {
