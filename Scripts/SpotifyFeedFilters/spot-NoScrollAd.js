@@ -3,8 +3,8 @@
 // The response is a protobuf whose field 30 carries the ad block. The field is not
 // deleted but renumbered to an unknown field (1000), so the client skips it and the rest
 // of the message is kept intact. The message is parsed properly (top level and nested
-// messages up to depth 3), the first matching field is renamed and every enclosing
-// length is recomputed. Anything unexpected passes through unchanged.
+// messages up to depth 3). All ad blocks in the first matching message are renamed
+// and every enclosing length is recomputed. Anything unexpected passes through unchanged.
 
 const AD_FIELD = 30;
 const UNKNOWN_FIELD = 1000;
@@ -74,26 +74,28 @@ function wrap(no, payload) {
   return concat([Uint8Array.from(writeVarint(no * 8 + 2)), Uint8Array.from(writeVarint(payload.length)), payload]);
 }
 
-// Returns the rebuilt message with the first matching field renamed, or null if absent.
-function renameField(buf, depth, matches) {
+// Returns the rebuilt message with matching ad fields renamed, or null if absent.
+function renameAdFields(buf, depth) {
   const fields = parseFields(buf);
+  if (fields.some((field) => field.wire === 2 && field.no === AD_FIELD)) {
+    return concat(fields.map((field) => {
+      if (field.wire !== 2 || field.no !== AD_FIELD) return field.raw;
+      return wrap(UNKNOWN_FIELD, buf.subarray(field.payloadStart, field.payloadEnd));
+    }));
+  }
+  if (depth >= MAX_DEPTH) return null;
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
     if (f.wire !== 2) continue;
     const payload = buf.subarray(f.payloadStart, f.payloadEnd);
-    let replacement = null;
-    if (matches(f, payload)) replacement = wrap(UNKNOWN_FIELD, payload);
-    else if (depth < MAX_DEPTH) {
-      let inner = null;
-      try {
-        inner = renameField(payload, depth + 1, matches);
-      } catch (e) {
-        inner = null; // the payload is not a message (string or bytes)
-      }
-      if (inner) replacement = wrap(f.no, inner);
+    let inner;
+    try {
+      inner = renameAdFields(payload, depth + 1);
+    } catch (e) {
+      continue; // the payload is not a message (string or bytes)
     }
-    if (replacement) {
-      const parts = fields.map((g, j) => (j === i ? replacement : g.raw));
+    if (inner) {
+      const parts = fields.map((g, j) => (j === i ? wrap(f.no, inner) : g.raw));
       return concat(parts);
     }
   }
@@ -106,9 +108,9 @@ try {
     throw new Error("Binary response body unavailable");
   }
   const bytes = new Uint8Array(body);
-  const out = renameField(bytes, 0, (f) => f.no === AD_FIELD);
+  const out = renameAdFields(bytes, 0);
   if (out) {
-    console.log("Spotify scroll: ad block hidden");
+    console.log("Spotify scroll: ad blocks hidden");
     $done({ bodyBytes: out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) });
   } else {
     console.log("Spotify scroll: no ad block found");

@@ -7,6 +7,7 @@ const AD_SCOPES = new Set([
   "ios-feature-marquee",
   "leavebehindadsbase",
   "ios-feature-leavebehindadsbase",
+  "ios-adsembedded-embeddedctaelements-impl",
 ]);
 const REMOVE_FIELD = Symbol("remove ad assignment");
 const EMPTY_BYTES = new Uint8Array(0);
@@ -22,6 +23,7 @@ const AD_FLAGS = new Set([
 ]);
 
 const SCOPED_AD_FLAGS = new Map([
+  ["core-context-track-exts", new Set(["enable_podcast_sponsored_content"])],
   ["ios-nowplaying-scroll-impl", new Set([
     "unified_leavebehind_npv_scroll_music_enabled",
     "unified_leavebehind_npv_scroll_podcast_enabled",
